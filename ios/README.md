@@ -4,7 +4,9 @@ An iOS build of DOOM Eternal Recomp. The renderer is the native Metal one in `sr
 the work here is the platform layer. Read [PORTING_NOTES.md](PORTING_NOTES.md) first: it records what was learned
 porting DOOM (2016) on the same framework.
 
-Status: work in progress, not yet run on a device.
+Status: the campaign plays on iPhone at 60 fps, with saves, within iOS's memory limit (about 700-800 MB to spare).
+
+**To build it, see [BUILDING.md](BUILDING.md) (step by step) or [AGENT_BUILD.md](AGENT_BUILD.md) (for an AI coding agent).**
 
 ## Layout
 - `runtime/cocoa_ios.m`  UIKit replacement for the framework's cocoa.m (windows, touch controls, gyro, controllers).
@@ -21,7 +23,7 @@ The exe is at 0x140000000 (0x7431000 bytes) and the translated DLLs are already 
 itself, so both ranges are claimed with `mmap` from an early constructor (patch 0001); on the launches where libmalloc got there
 first, the app asks the user to relaunch.
 
-## Build
+## Build (summary; details in BUILDING.md)
 1. Mac build first (`scripts/build.sh <game folder>`): translates the game (`gen*/`) and captures the shaders (`build/spirv`).
 2. `make -f ios/Makefile libs -j8`
 3. Shaders for iOS: `RT_SHADER_TARGET=ios .venv/bin/python -I tools/shaders.py build/spirv ios/build/shaders` (Apple's Metal toolchain).
