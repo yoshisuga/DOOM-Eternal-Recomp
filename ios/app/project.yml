@@ -1,0 +1,54 @@
+name: DOOMEternal
+options:
+  bundleIdPrefix: com.yoshisuga
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: R72X3BF4KE
+    CODE_SIGN_STYLE: Automatic
+targets:
+  DOOMEternal:
+    type: application
+    platform: iOS
+    sources:
+      # the iOS side (UIKit window system, boot, display, GPU gate)
+      - path: ../runtime
+        includes: [cocoa_ios.m, boot_ios.m, display_ios.c, gpu_gate.c, mem_sampler.c, cvar_ios.c]
+      # the framework runtime, unmodified, except the patched copies built by ios/Makefile (ios/build). No vulkan.c (the
+      # renderer is native Metal), no OpenGL, no HID mouse layer.
+      - path: ../../framework/runtime
+        includes: [teb.c, handles.c, window.c, bcrypt.c, input.c, pdh.c, system.c, dinput.c, sockets.c, wasapi.c, fiber.c,
+                   user32.c, native.c, spvfix.c, setjmp.c, xreverb.c, ucrt.c, ucrt_stdio.c, vcruntime.c, msvcp.c, cxxeh.c,
+                   schannel.c, iocp.c, rawinput.c, apiset.c, crypt32.c, winhttp.m, gamepad.m, gpucapture.m]
+      - path: Settings.bundle   # Settings app > DOOM Eternal
+      # the game's shaders converted to Metal for iOS (ios/README.md: RT_SHADER_TARGET=ios make shaders): next to the executable
+      - path: ../build/shaders/doom.metallib
+        buildPhase: resources
+      - path: ../build/shaders/manifest.txt
+        buildPhase: resources
+      - path: ../build/rt.c
+      - path: ../build/steam.c
+      - path: ../build/kernel32.c
+      - path: ../build/files.c
+      - path: ../build/xaudio2.c
+      - path: ../../src
+        includes: [game.c, galaxy.c]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yoshisuga.doometernal
+        PRODUCT_NAME: DOOMEternal
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_DEBUG_DYLIB: NO
+        ENABLE_PREVIEWS: NO
+        CODE_SIGN_ENTITLEMENTS: Eternal.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
+        CLANG_ENABLE_OBJC_ARC: YES
+        GCC_OPTIMIZATION_LEVEL: "1"
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        GCC_PREPROCESSOR_DEFINITIONS: "kAudioUnitSubType_DefaultOutput=kAudioUnitSubType_RemoteIO"
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/../../framework/runtime $(SRCROOT)/../../framework/third_party/vulkan/include"
+        OTHER_CFLAGS: "-include $(SRCROOT)/../runtime/ios_compat.h -DRT_RELAX_FP"
+        LIBRARY_SEARCH_PATHS: "$(SRCROOT)/../build"
+        OTHER_LDFLAGS: "-lgame -Wl,-force_load,$(SRCROOT)/../build/liboo2core.a -Wl,-force_load,$(SRCROOT)/../build/libbink2w64.a -Wl,-force_load,$(SRCROOT)/../build/libpartywin.a -Wl,-force_load,$(SRCROOT)/../build/librender.a -Wl,-export_dynamic -framework Metal -framework MetalFX -framework QuartzCore -framework CoreImage -framework ImageIO -framework AudioToolbox -framework CoreAudio -framework AVFAudio -framework GameController -framework CoreHaptics -framework CoreMotion -framework CoreGraphics -framework CoreFoundation"

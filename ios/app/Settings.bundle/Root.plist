@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>StringsTable</key><string>Root</string>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key><string>PSGroupSpecifier</string>
+			<key>Title</key><string>Debugging</string>
+			<key>FooterText</key><string>Shows the frame rate, and the memory used by DOOM Eternal and what is left before iOS closes it, at the top of the screen. Takes effect the next time DOOM Eternal is opened.</string>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSToggleSwitchSpecifier</string>
+			<key>Title</key><string>Show FPS</string>
+			<key>Key</key><string>show_fps</string>
+			<key>DefaultValue</key><true/>
+		</dict>
+		<dict>
+			<key>Type</key><string>PSToggleSwitchSpecifier</string>
+			<key>Title</key><string>Show memory usage</string>
+			<key>Key</key><string>show_memory</string>
+			<key>DefaultValue</key><true/>
+		</dict>
+	</array>
+</dict>
+</plist>

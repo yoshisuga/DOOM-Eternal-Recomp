@@ -63,6 +63,8 @@ void I_vulkan_1_dll_vkDestroyImage(CPU *c) {
     if (!im) return;
     extern _Atomic int64_t rn_mem_placed_img, rn_mem_own_tex;
     if (im->tex) { if (im->mem) rn_mem_placed_img -= im->size; else if (!im->uncounted) rn_mem_own_tex -= im->size; }
+    if (im->tex && im->mem && im->mem->deferred) { extern void rn_mem_bind_bytes(RnMemory *, int64_t); rn_mem_bind_bytes(im->mem, -(int64_t)im->size); }
+    if (im->tex && im->mem && im->mem->deferred && !rn_m4) rn_resident(im->tex, false);
     if (rn_m4) { rn_defer_retire(im->tex); im->tex = NULL; }   // Metal 4 command buffers don't keep it alive
     else { rn_resident(im->tex, false); RN_RELEASE(im->tex); }
     RN_RELEASE(im->desc);
@@ -77,12 +79,15 @@ void I_vulkan_1_dll_vkGetImageMemoryRequirements(CPU *c) {
 // vkBindImageMemory(device, image, memory, offset)
 void I_vulkan_1_dll_vkBindImageMemory(CPU *c) {
     RnImage *im = PTR(A1); RnMemory *m = PTR(A2); VkDeviceSize off = A3;
-    if (!m || !m->heap) { RN_LOG("vkBindImageMemory: memory type %u is not a heap\n", m ? m->type : 99); RET(VK_ERROR_OUT_OF_DEVICE_MEMORY); return; }
+    if (!m || (!m->heap && !m->deferred)) { RN_LOG("vkBindImageMemory: memory type %u is not a heap\n", m ? m->type : 99); RET(VK_ERROR_OUT_OF_DEVICE_MEMORY); return; }
     uint64_t t0_rn_cost_tex = rn_now();
-    id<MTLTexture> t = [RN_OBJ(id<MTLHeap>, m->heap) newTextureWithDescriptor:RN_OBJ(MTLTextureDescriptor *, im->desc) offset:off];
+    id<MTLTexture> t = m->deferred ? [RN_OBJ(id<MTLDevice>, rn_gpu.mtl) newTextureWithDescriptor:RN_OBJ(MTLTextureDescriptor *, im->desc)]   // (a texture of its own)
+                                   : [RN_OBJ(id<MTLHeap>, m->heap) newTextureWithDescriptor:RN_OBJ(MTLTextureDescriptor *, im->desc) offset:off];
     rn_cost(RN_COST_TEX, t0_rn_cost_tex);
     if (!t) { RN_LOG("vkBindImageMemory: placing a %ux%u image at %llu failed\n", im->ci.extent.width, im->ci.extent.height, (unsigned long long)off); RET(VK_ERROR_OUT_OF_DEVICE_MEMORY); return; }
-    if (im->tex) rn_defer_release(im->tex);
+    if (im->tex && im->mem && im->mem->deferred) { extern void rn_mem_bind_bytes(RnMemory *, int64_t); rn_mem_bind_bytes(im->mem, -(int64_t)im->size); rn_defer_retire(im->tex); }
+    else if (im->tex) rn_defer_release(im->tex);
+    if (m->deferred) { extern void rn_mem_bind_bytes(RnMemory *, int64_t); rn_resident((__bridge void *)t, true); rn_mem_bind_bytes(m, (int64_t)im->size); }
     { extern _Atomic int64_t rn_mem_placed_img, rn_mem_own_tex; if (!im->tex || !im->mem) rn_mem_placed_img += im->size;
       if (im->tex && !im->mem && !im->uncounted) rn_mem_own_tex -= im->size; im->uncounted = false; }
     im->tex = RN_RETAIN(t); im->mem = m; im->offset = off;

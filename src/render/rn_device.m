@@ -21,6 +21,12 @@ static void gpu_init(void) {
     rn_gpu.mtl = RN_RETAIN(d);
     snprintf(rn_gpu.name, sizeof rn_gpu.name, "%s", d.name.UTF8String);
     rn_gpu.working_set = d.recommendedMaxWorkingSetSize;
+#if TARGET_OS_IPHONE
+    // Unified memory: the game sizes its texture pool and buffers from this heap, and GPU memory counts against the app's
+    // limit (about 6 GB), so the game sees a smaller heap. RT_VRAM_MB overrides (default 1536).
+    { const char *e = getenv("RT_VRAM_MB"); uint64_t cap = (uint64_t)(e && atoi(e) > 0 ? atoi(e) : 1536) << 20;
+      if (rn_gpu.working_set > cap) { RN_LOG("iOS: GPU heap reported to the game capped at %llu MB (RT_VRAM_MB)\n", (unsigned long long)(cap >> 20)); rn_gpu.working_set = cap; } }
+#endif
     rn_m4 = [d supportsFamily:MTLGPUFamilyMetal4] && !getenv("RT_RN_METAL3");   // decided here: the device's names show it
     RN_LOG("Metal device %s, working set %.1f GiB, BC %d; ray tracing %s, sampler LOD bias %s\n", rn_gpu.name, rn_gpu.working_set / 1073741824.0,
            d.supportsBCTextureCompression, rn_rt_enabled() ? "offered" : "not offered (needs an M3 or later)", rn_lod_bias() ? "on" : "off (needs an M5 or later and macOS 26)");
@@ -526,3 +532,8 @@ void I_vulkan_1_dll_vkSetHdrMetadataEXT(CPU *c) {
     const VkHdrMetadataEXT *m = PTR(A3);
     if (A1 && m && m->maxLuminance > 0) { rn_hdr_max_nits = m->maxLuminance; rn_hdr_min_nits = m->minLuminance; }
 }
+
+#if TARGET_OS_IPHONE
+// Metal's own count of what the app has allocated on the GPU (ios/runtime/boot_ios.m logs it next to the process footprint)
+uint64_t rn_gpu_allocated_bytes(void) { return rn_gpu.mtl ? (uint64_t)[(id<MTLDevice>)(__bridge id)rn_gpu.mtl currentAllocatedSize] : 0; }
+#endif

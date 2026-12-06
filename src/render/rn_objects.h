@@ -8,7 +8,10 @@ typedef struct RnMemory {
     void *buffer;   // shared types: id<MTLBuffer>
     void *heap;     // RN_MEM_PRIVATE: id<MTLHeap> (placement)
     void *map;      // shared types: [buffer contents]
+    _Bool deferred; // RN_MEM_PRIVATE without a heap (rn_mem_deferred): each resource bound into it is a Metal resource of its own
+    _Atomic long long bound;   // deferred: bytes bound into it now (more than its size: the engine aliases resources in it)
 } RnMemory;
+_Bool rn_mem_deferred(void);
 
 struct RnOwnSparse;
 typedef struct RnBuffer {

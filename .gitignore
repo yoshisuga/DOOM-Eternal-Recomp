@@ -13,6 +13,10 @@
 !/setup/
 !/docs/
 !/tools/
+!/ios/
 !/.github/
 .DS_Store
 __pycache__/
+/ios/build/
+/ios/app/*.xcodeproj/
+/ios/app/Assets.xcassets/

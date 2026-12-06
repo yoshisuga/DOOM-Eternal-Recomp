@@ -1,0 +1,25 @@
+--- a/framework/runtime/kernel32.c	2026-11-30 10:08:32
++++ b/framework/runtime/kernel32.c	2026-11-30 10:08:32
+@@ -227,7 +227,21 @@
+     // MEM_DECOMMIT: fresh zero pages (and the old ones go back to the system)
+     uint64_t lo = a & ~0xFFFull, hi = (a + A1 + 0xFFF) & ~0xFFFull;
+     if (!A1 && r) hi = r->base + r->size;   // size 0: the whole region from that address
+-    if (hi > lo) mmap(PTR(lo), hi - lo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
++    // The guest's pages are 4 KB, the host's 16 KB. mmap(MAP_FIXED) rounds the length up to a host page, which wiped up to
++    // 12 KB of live data after the range, and fails on an unaligned start. Remap only the host pages that lie wholly inside
++    // the range and zero the partial pages at its ends by hand.
++    if (hi > lo) {
++        uint64_t ps = (uint64_t)getpagesize(), plo = (lo + ps - 1) & ~(ps - 1), phi = hi & ~(ps - 1);
++        if (plo != lo || phi != hi) {
++            static atomic_int n; int k = atomic_fetch_add(&n, 1);
++            if (k < 20 || !(k & 1023)) rt_log("[vm] decommit %d not on host pages: 0x%llx + 0x%llx%s\n", k + 1, (unsigned long long)lo, (unsigned long long)(hi - lo), r ? "" : " (untracked)");
++        }
++        if (phi > plo) mmap(PTR(plo), phi - plo, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
++        if (r) {
++            if (plo >= phi) memset(PTR(lo), 0, hi - lo);
++            else { memset(PTR(lo), 0, plo - lo); memset(PTR(phi), 0, hi - phi); }
++        }
++    }
+     RET(1);
+ }
+ void I_kernel32_dll_VirtualProtect(CPU *c) { if (A3) wr32(A3, 0x04); RET(1); }

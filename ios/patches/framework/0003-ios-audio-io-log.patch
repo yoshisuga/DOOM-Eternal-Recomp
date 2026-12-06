@@ -1,0 +1,38 @@
+--- files.c
++++ files.c
+@@ -23,6 +23,14 @@
+ #include <time.h>
+ #include <unistd.h>
+ #include <copyfile.h>
++
++// iOS diagnostics: voice-overs and music stream from the game's .pck/.wem/.bnk files. If the sound engine does not get a read in time
++// it silently drops the sound, so log opens (the first 100) and reads of those files that fail, come back short or take over 30 ms.
++static int audio_file(const char *p) {
++    size_t n = p ? strlen(p) : 0;
++    return n > 4 && (!strcasecmp(p + n - 4, ".pck") || !strcasecmp(p + n - 4, ".wem") || !strcasecmp(p + n - 4, ".bnk"));
++}
++static const char *audio_base(const char *p) { const char *s = strrchr(p, '/'); return s ? s + 1 : p; }
+ 
+ #define INVALID_HANDLE 0xFFFFFFFFFFFFFFFFull
+ #define GENERIC_READ 0x80000000u
+@@ -259,6 +267,7 @@
+         }
+     }
+     int fd = open(h, of, 0644);
++    if (audio_file(h)) { static int opens; if (fd < 0 || opens++ < 100) rt_log("[audio-io] open %s -> %s\n", audio_base(h), fd < 0 ? strerror(errno) : "ok"); }
+     if (fd < 0) { set_last_error(errno_err(errno, h)); goto fail; }
+     HObj *o = h_alloc(HT_FILE);
+     o->fd = fd; o->fflags = flags; o->name = h; o->close = file_close;
+@@ -308,7 +317,12 @@
+         off = (int64_t)((uint64_t)rd32(ovl + 16) | (uint64_t)rd32(ovl + 20) << 32);
+         if (!(o && (o->fflags & FLAG_OVERLAPPED))) { lseek(fd, off, SEEK_SET); off = -1; }   // sync handle: also moves the file pointer
+     }
++    uint64_t t0 = !wr && o && audio_file(o->name) ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+     int64_t r = io_all(fd, PTR(buf), n, off, wr);
++    if (t0) {
++        double ms = (double)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0) / 1e6;
++        static int nlog; if ((r < 0 || r < (int64_t)n || ms > 30) && nlog++ < 500) rt_log("[audio-io] read %s: %u bytes at %lld -> %lld%s, %.1f ms\n", audio_base(o->name), n, (long long)off, (long long)r, r < 0 ? " (error)" : r < (int64_t)n ? " (short)" : "", ms);
++    }
+     if (r < 0) {
+         uint32_t e = errno_err(errno, NULL);
+         if (ovl) ovl_done(ovl, 0xC0000001u, 0);

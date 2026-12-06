@@ -67,12 +67,12 @@ static void load(void) {
         char exe[1024]; uint32_t n = sizeof exe;
         if (_NSGetExecutablePath(exe, &n) != 0) exe[0] = 0;
         char *slash = strrchr(exe, '/'); if (slash) *slash = 0;
-        const char *dirs[] = {"%s/shaders", "%s/../Resources", "%s/../Resources/shaders", "%s/../build/shaders", "build/shaders"};
+        const char *dirs[] = {"%s", "%s/shaders", "%s/../Resources", "%s/../Resources/shaders", "%s/../build/shaders", "build/shaders"};
         const char *sdirs[] = {"%s/../Resources/shaders_msl", "%s/shaders/source", "%s/../build/shaders/source", "build/shaders/source"};
         char dir[1200] = "", p[1300];
         id<MTLDevice> gpu = rn_gpu.mtl ? RN_OBJ(id<MTLDevice>, rn_gpu.mtl) : MTLCreateSystemDefaultDevice();
         // the precompiled library, unless RT_RN_SHADERS_MSL asks for the source
-        for (int i = 0; i < 5 && !getenv("RT_RN_SHADERS_MSL"); i++) {
+        for (int i = 0; i < 6 && !getenv("RT_RN_SHADERS_MSL"); i++) {
             snprintf(dir, sizeof dir, dirs[i], exe);
             snprintf(p, sizeof p, "%s/doom.metallib", dir);
             if (access(p, R_OK) == 0) break;

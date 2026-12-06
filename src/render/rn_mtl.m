@@ -106,8 +106,15 @@ static void recycle(RnCB4 *w) {
     w->alloc = nil; w->cb = nil;
 }
 void (*rn_cb_hook)(void *cb, bool committed);   // rn_rt.m: a command buffer is committed (in queue order) or dropped
+#if TARGET_OS_IPHONE
+void rn_ios_gate_wait(void);   // ios/runtime/gpu_gate.c: blocks while the app is inactive (the GPU is not usable then)
+#define RN_GATE() rn_ios_gate_wait()
+#else
+#define RN_GATE() ((void)0)
+#endif
 void rn_cb_commit(void *cb) {
     if (!cb) return;
+    RN_GATE();
     if (rn_cb_hook) rn_cb_hook(cb, true);
     rn_resident_commit();   // what it uses that was made while it recorded
     if (!rn_m4) { [RN_OBJ(id<MTLCommandBuffer>, cb) commit]; CFRelease(cb); return; }

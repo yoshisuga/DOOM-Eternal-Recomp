@@ -120,6 +120,9 @@ static bool give_texture(RnImage *im) {
     rn_resident(im->tex, true);
     rn_zero_texture(im->tex);
     { extern _Atomic int64_t rn_mem_own_tex; rn_mem_own_tex += im->size; }
+    if (im->size >= (4u << 20)) { MTLTextureDescriptor *d = RN_OBJ(MTLTextureDescriptor *, im->desc);
+        RN_LOG("big own texture: %.1f MB, %lux%lux%lu x%lu, %lu mips, fmt %lu\n", im->size / 1048576.0, (unsigned long)d.width, (unsigned long)d.height, (unsigned long)d.depth,
+               (unsigned long)d.arrayLength, (unsigned long)d.mipmapLevelCount, (unsigned long)d.pixelFormat); }
     return true;
 }
 

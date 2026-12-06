@@ -25,6 +25,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rt_shaders, rt_glue   # ray tracing stages: rewritten to compute modules, glued into rt.metal
 
 args = [a for a in sys.argv[1:]]
+# RT_SHADER_TARGET=ios builds the library for iPhoneOS (ios/README: the metallib goes next to the app's executable)
+MTARGET = ['-mios-version-min=26.0'] if os.environ.get('RT_SHADER_TARGET') == 'ios' else ['-mmacosx-version-min=15.0']
 def opt(name, default):
     if name in args:
         i = args.index(name); v = args[i + 1]; del args[i:i + 2]; return v
@@ -140,7 +142,7 @@ def convert(path):
 def compile_air(h):
     m = os.path.join(out, 'msl', h + '.metal'); a = os.path.join(out, 'air', h + '.air')
     if os.path.exists(a) and os.path.getmtime(a) >= os.path.getmtime(m): return h, None
-    r = subprocess.run(['xcrun', 'metal', '-std=metal3.0', '-mmacosx-version-min=15.0', '-O2', '-w', '-c', m, '-o', a], capture_output=True, text=True)
+    r = subprocess.run(['xcrun', *(['-sdk', 'iphoneos'] if os.environ.get('RT_SHADER_TARGET') == 'ios' else []), 'metal', '-std=metal3.0', *MTARGET, '-O2', '-w', '-c', m, '-o', a], capture_output=True, text=True)
     return h, (r.stderr.strip()[:300] if r.returncode else None)
 
 if one:
@@ -169,7 +171,7 @@ if rt_mods:
     rt_air = os.path.join(out, 'air', 'rt.air')
     if source: rt_air = None; print('rt.metal: %d ray tracing modules (source)' % len(mods))
     else:
-        r = subprocess.run(['xcrun', 'metal', '-std=metal3.1', '-mmacosx-version-min=15.0', '-O2', '-w', '-c', os.path.join(out, 'rt.metal'), '-o', rt_air],
+        r = subprocess.run(['xcrun', *(['-sdk', 'iphoneos'] if os.environ.get('RT_SHADER_TARGET') == 'ios' else []), 'metal', '-std=metal3.1', *MTARGET, '-O2', '-w', '-c', os.path.join(out, 'rt.metal'), '-o', rt_air],
                            capture_output=True, text=True)
         if r.returncode:
             print('rt.metal: ' + r.stderr.strip()[:3000]); rt_air = None

@@ -91,10 +91,40 @@ static bool rn_sparse(void) { static int on = -1; if (on < 0) { const char *e = 
 static _Atomic uint64_t mem_total;
 // memory, for the log (rn_mem_report): the engine's allocations by kind, what is placed in its heaps, our own textures
 _Atomic int64_t rn_mem_heap, rn_mem_shared, rn_mem_placed_img, rn_mem_placed_buf, rn_mem_own_tex, rn_mem_own_buf;
+// Deferred engine memory (the default on iOS; RT_RN_HEAPS=1 turns it off, RT_RN_DEFER_HEAPS=1 turns it on elsewhere):
+// a private memory object is not a Metal heap: every buffer and image the engine binds into it is a Metal resource of
+// its own, of its own size, so only what the engine uses is committed (its heaps run a fifth to a third empty). What
+// is lost is aliasing: resources the engine overlaps in one memory get memory each (logged, rn_mem_alias).
+_Atomic int64_t rn_mem_alias;
+bool rn_mem_deferred(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *h = getenv("RT_RN_HEAPS"), *d = getenv("RT_RN_DEFER_HEAPS");
+#if TARGET_OS_IPHONE
+        on = !(h && *h == '1');
+#else
+        on = d && *d == '1';
+#endif
+        (void)h; (void)d;
+    }
+    return on;
+}
+// a resource bound into deferred memory (bytes < 0: unbound)
+void rn_mem_bind_bytes(RnMemory *m, int64_t bytes) {
+    if (!m || !m->deferred) return;
+    long long now = (m->bound += bytes), before = now - bytes;
+    int64_t over = (now > (long long)m->size ? now - (long long)m->size : 0) - (before > (long long)m->size ? before - (long long)m->size : 0);
+    if (over) {
+        int64_t a = rn_mem_alias += over;
+        static int lg; if (over > 0 && lg < 16) { lg++; RN_LOG("deferred memory %p (%llu MB): resources bound overlap (aliasing), %.1f MB more committed in all\n",
+                                                             (void *)m, (unsigned long long)(m->size >> 20), a / 1048576.0); }
+    }
+}
 void rn_mem_report(void) {
-    RN_LOG("memory: engine heaps %.0f MB (images placed in them %.0f MB, buffers %.0f MB), engine shared %.0f MB, "
-           "textures of our own %.0f MB, buffers of our own %.0f MB\n", rn_mem_heap / 1048576.0, rn_mem_placed_img / 1048576.0,
-           rn_mem_placed_buf / 1048576.0, rn_mem_shared / 1048576.0, rn_mem_own_tex / 1048576.0, rn_mem_own_buf / 1048576.0);
+    RN_LOG("memory: engine heaps %.0f MB%s (images placed in them %.0f MB, buffers %.0f MB, aliased %.0f MB), engine shared %.0f MB, "
+           "textures of our own %.0f MB, buffers of our own %.0f MB\n", rn_mem_heap / 1048576.0, rn_mem_deferred() ? " deferred" : "",
+           rn_mem_placed_img / 1048576.0, rn_mem_placed_buf / 1048576.0, rn_mem_alias / 1048576.0,
+           rn_mem_shared / 1048576.0, rn_mem_own_tex / 1048576.0, rn_mem_own_buf / 1048576.0);
 }
 
 // vkAllocateMemory(device, VkMemoryAllocateInfo*, alloc, *memory)
@@ -103,7 +133,9 @@ void I_vulkan_1_dll_vkAllocateMemory(CPU *c) {
     id<MTLDevice> d = RN_OBJ(id<MTLDevice>, rn_gpu.mtl);
     RnMemory *m = calloc(1, sizeof *m);
     m->size = ai->allocationSize; m->type = ai->memoryTypeIndex;
-    if (m->type == RN_MEM_PRIVATE) {
+    if (m->type == RN_MEM_PRIVATE && rn_mem_deferred() && !rn_sparse()) {
+        m->deferred = true;   // (nothing made: each resource bound into it is)
+    } else if (m->type == RN_MEM_PRIVATE) {
         MTLHeapDescriptor *hd = [MTLHeapDescriptor new];
         hd.type = MTLHeapTypePlacement;
         hd.storageMode = MTLStorageModePrivate;
@@ -126,7 +158,8 @@ void I_vulkan_1_dll_vkAllocateMemory(CPU *c) {
         rn_resident(m->buffer, true);
     }
     uint64_t t = mem_total += ai->allocationSize;
-    if (m->heap) rn_mem_heap += ai->allocationSize; else rn_mem_shared += ai->allocationSize;
+    if (m->heap || m->deferred) rn_mem_heap += ai->allocationSize; else rn_mem_shared += ai->allocationSize;
+    if (ai->allocationSize >= (16u << 20)) RN_LOG("big memory: type %u, %.1f MB (engine total %.0f MB)\n", m->type, ai->allocationSize / 1048576.0, t / 1048576.0);
     RN_TRACE("vkAllocateMemory: type %u, %llu bytes (total %.1f MiB)\n", m->type, (unsigned long long)ai->allocationSize, t / 1048576.0);
     *(uint64_t *)PTR(A3) = RN_TOKEN(m);
     RET(VK_SUCCESS);
@@ -136,7 +169,7 @@ void I_vulkan_1_dll_vkFreeMemory(CPU *c) {
     RnMemory *m = PTR(A1);
     if (!m) return;
     mem_total -= m->size;
-    if (m->heap) rn_mem_heap -= m->size; else rn_mem_shared -= m->size;
+    if (m->heap || m->deferred) rn_mem_heap -= m->size; else rn_mem_shared -= m->size;
     { extern void rn_bda_forget(void *); rn_bda_forget(m->buffer); }   // (its device addresses name nothing from here)
     if (rn_m4) { rn_defer_retire(m->buffer); rn_defer_retire(m->heap); }   // Metal 4 command buffers don't keep them alive
     else { rn_resident(m->buffer, false); rn_resident(m->heap, false); RN_RELEASE(m->buffer); RN_RELEASE(m->heap); }
@@ -211,7 +244,12 @@ void I_vulkan_1_dll_vkCreateBuffer(CPU *c) {
 void rn_bda_forget(void *mtl);
 void I_vulkan_1_dll_vkDestroyBuffer(CPU *c) { RnBuffer *b = PTR(A1);
     if (b && b->fake) { pthread_mutex_lock(&sparse_mu); fakes[(b->fake - RN_FAKE_BASE) >> 40] = NULL; pthread_mutex_unlock(&sparse_mu); }
-    if (b && b->mem && b->mem->heap && b->mtl) rn_mem_placed_buf -= b->size;
+    if (b && b->mem && (b->mem->heap || b->mem->deferred) && b->mtl) rn_mem_placed_buf -= b->size;
+    if (b && b->mem && b->mem->deferred && b->mtl) {   // (a buffer of its own: resident while it lives)
+        rn_mem_bind_bytes(b->mem, -(int64_t)b->size);
+        rn_bda_forget(b->mtl); if (rn_m4) rn_defer_retire(b->mtl); else { rn_resident(b->mtl, false); RN_RELEASE(b->mtl); }
+        b->mtl = NULL;
+    }
     if (b && b->own) {   // (its pages go with it)
         RnOwnSparse *o = b->own;
         for (uint32_t i = 0; i < o->nheap; i++) { rn_mem_own_buf -= (int64_t)OWN_HEAP_PAGES * RN_SPARSE_PAGE; if (rn_m4) rn_defer_retire(o->heaps[i]); else RN_RELEASE(o->heaps[i]); }
@@ -238,7 +276,14 @@ void I_vulkan_1_dll_vkGetBufferMemoryRequirements(CPU *c) {
 void I_vulkan_1_dll_vkBindBufferMemory(CPU *c) {
     RnBuffer *b = PTR(A1); RnMemory *m = PTR(A2); VkDeviceSize off = A3;
     b->mem = m;
-    if (m->heap) {
+    if (m->deferred) {
+        id<MTLBuffer> mb = [RN_OBJ(id<MTLDevice>, rn_gpu.mtl) newBufferWithLength:b->size options:MTLResourceStorageModePrivate |
+                                                                       (rn_untracked() ? MTLResourceHazardTrackingModeUntracked : 0)];
+        if (!mb) { RN_LOG("vkBindBufferMemory: no buffer of %llu bytes\n", (unsigned long long)b->size); RET(VK_ERROR_OUT_OF_DEVICE_MEMORY); return; }
+        b->mtl = RN_RETAIN(mb); b->offset = 0; b->heap_off = off; rn_mem_placed_buf += b->size;
+        rn_resident(b->mtl, true); rn_mem_bind_bytes(m, (int64_t)b->size);
+        if (b->size >= (8u << 20)) RN_LOG("big buffer: %.1f MB, usage 0x%x, memory %p (%llu MB) at %llu\n", b->size / 1048576.0, b->usage, (void *)m, (unsigned long long)(m->size >> 20), (unsigned long long)off);
+    } else if (m->heap) {
         id<MTLBuffer> mb = [RN_OBJ(id<MTLHeap>, m->heap) newBufferWithLength:b->size options:MTLResourceStorageModePrivate offset:off];
         if (!mb) { RN_LOG("vkBindBufferMemory: placing %llu bytes at %llu failed\n", (unsigned long long)b->size, (unsigned long long)off); RET(VK_ERROR_OUT_OF_DEVICE_MEMORY); return; }
         b->mtl = RN_RETAIN(mb); b->offset = 0; b->heap_off = off; rn_mem_placed_buf += b->size;

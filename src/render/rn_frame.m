@@ -10,7 +10,12 @@
 //                them to the GPU, so a command buffer is committed when it is closed; the submit call sites only
 //                fence the work committed so far (the engine's frame fence).
 #import <Metal/Metal.h>
+#import <TargetConditionals.h>
+#if TARGET_OS_OSX
 #import <AppKit/AppKit.h>
+#else
+#import <UIKit/UIKit.h>
+#endif
 #import <QuartzCore/CAMetalLayer.h>
 #include <stdatomic.h>
 #include <sys/stat.h>
@@ -219,11 +224,22 @@ typedef struct RnSwap { void *layer; uint32_t w, h; RnImage *img[SWAP_IMAGES]; u
 #define CV_RT_OPAQUE GA(0x146685360ull, 0x146699160ull)        // r_rayTraceOpaque
 #define RT_SUPPORTED GA(0x14667ec50ull, 0x146692a50ull)
 #define G_CVAR_SET GA(0x140376190ull, 0x140376100ull)
+// vsync: CAMetalLayer.displaySyncEnabled is macOS only (iOS always syncs to the display)
+#if TARGET_OS_OSX
+#define RN_SET_VSYNC(l, v) ((l).displaySyncEnabled = (v))
+#define RN_GET_VSYNC(l) ((l).displaySyncEnabled)
+#define RN_MAX_FPS() ((double)NSScreen.mainScreen.maximumFramesPerSecond)
+#else
+#define RN_SET_VSYNC(l, v) ((void)(v))
+#define RN_GET_VSYNC(l) YES
+#define RN_MAX_FPS() ((double)UIScreen.mainScreen.maximumFramesPerSecond)
+#endif
 static bool hdr_on, hdr_asked;
 float rn_hdr_max_nits = 1000, rn_hdr_min_nits = 0.001f;   // vkSetHdrMetadataEXT (rn_device.m)
 // The displays' EDR headroom, read on the main thread (AppKit's screen list isn't reliable on the render thread) and
 // cached; the render thread never waits for the main thread (it may be waiting on this one).
 static _Atomic double edr_potential;
+#if TARGET_OS_OSX
 static void edr_refresh(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         CGFloat v = 1;
@@ -233,11 +249,19 @@ static void edr_refresh(void) {
     });
 }
 __attribute__((constructor)) static void edr_init(void) { edr_refresh(); }
+#else
+// iOS: HDR output is not offered (the layer stays SDR)
+__attribute__((unused)) static _Atomic double edr_unused;
+#endif
 static bool display_edr(void) {
+#if !TARGET_OS_OSX
+    return false;
+#else
     if (getenv("RT_FORCE_HDR")) return true;
     if (NSThread.isMainThread) { CGFloat v = 1; for (NSScreen *sc in NSScreen.screens) v = MAX(v, sc.maximumPotentialExtendedDynamicRangeColorComponentValue); edr_potential = v; }
     else edr_refresh();
     return edr_potential == 0 || edr_potential > 1.0;   // not read yet: trust the setting
+#endif
 }
 
 static RnImage *swap_texture(uint32_t w, uint32_t h) {
@@ -289,8 +313,8 @@ void rn_swap_recreate(CPU *c) {
         // back (up to a refresh or more), which showed as uneven frames; vsync only when the engine asks for it
         layer.maximumDrawableCount = 3;
         uint64_t pm = rd64(PRESENT_MODE_CVAR);
-        layer.displaySyncEnabled = pm ? rd32(pm + 8) != 0 : YES;
-        RN_LOG("swap chain: vsync %s (present mode %u)\n", layer.displaySyncEnabled ? "on" : "off", pm ? rd32(pm + 8) : 99);
+        RN_SET_VSYNC(layer, pm ? rd32(pm + 8) != 0 : YES);
+        RN_LOG("swap chain: vsync %s (present mode %u)\n", RN_GET_VSYNC(layer) ? "on" : "off", pm ? rd32(pm + 8) : 99);
     }
     s->w = w; s->h = h;
     for (int i = 0; i < SWAP_IMAGES; i++) {
@@ -451,9 +475,9 @@ void rn_swap_present(CPU *c) {
                 if (!path[0]) snprintf(path, sizeof path, "%s/Library/Caches/DOOMEternal-recomp/present", getenv("HOME") ? getenv("HOME") : "/tmp");
                 FILE *pf = fopen(path, "r"); int vs, nd; double ms;
                 if (pf) {
-                    if (fscanf(pf, "%d %d %lf", &vs, &nd, &ms) == 3 && (layer.displaySyncEnabled != (vs != 0) ||
+                    if (fscanf(pf, "%d %d %lf", &vs, &nd, &ms) == 3 && (RN_GET_VSYNC(layer) != (vs != 0) ||
                         layer.maximumDrawableCount != (NSUInteger)nd || min_s != ms / 1000)) {
-                        layer.displaySyncEnabled = vs != 0; layer.maximumDrawableCount = nd >= 2 && nd <= 3 ? nd : 3; min_s = ms / 1000;
+                        RN_SET_VSYNC(layer, vs != 0); layer.maximumDrawableCount = nd >= 2 && nd <= 3 ? nd : 3; min_s = ms / 1000;
                         RN_LOG("present: vsync %d, %lu drawables, min %.1f ms\n", vs, (unsigned long)layer.maximumDrawableCount, ms);
                     }
                     fclose(pf);
@@ -486,7 +510,7 @@ void rn_swap_present(CPU *c) {
                     sum += dr.presentedTime - submitted;
                     // pacing: how long each frame stayed on screen, in display refreshes (1/2/3+)
                     static double prev, t0; static uint32_t held[4];
-                    static double hz; if (!hz) hz = NSScreen.mainScreen.maximumFramesPerSecond ?: 60;
+                    static double hz; if (!hz) hz = RN_MAX_FPS();
                     if (prev) { int r = (int)((dr.presentedTime - prev) * hz + 0.5); held[r < 1 ? 1 : r > 3 ? 3 : r]++; }
                     prev = dr.presentedTime;
                     if (++n % 600 == 0) {

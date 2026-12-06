@@ -1,0 +1,22 @@
+--- xaudio2.c
++++ xaudio2.c
+@@ -749,12 +749,16 @@
+     uint32_t ch = (uint32_t)A2 ? (uint32_t)A2 : 2, rate = (uint32_t)A3 ? (uint32_t)A3 : 48000;
+     Voice *v = new_voice(e, V_MASTER, ch, rate, (uint32_t)AN(4));
+     e->master = v;
++    // iOS fix: the game stops the engine, resets its audio devices and creates a new mastering voice, and never calls StartEngine.
++    // On Windows the new mastering voice's device runs the engine again; here it stayed stopped, which silenced everything played
++    // through XAudio2 afterwards (the in-game video terminals, such as Olivia Pierce's message).
++    pthread_mutex_lock(&xmu); int was = e->running; e->running = 1; pthread_mutex_unlock(&xmu);
+     wr64(A1, G(v));
+-    rt_log("[xaudio2] mastering voice: %u ch, %u Hz\n", ch, rate);
++    rt_log("[xaudio2] mastering voice: %u ch, %u Hz%s\n", ch, rate, was ? "" : " (engine was stopped: running again)");
+     RET(S_OK);
+ }
+-static void e_StartEngine(CPU *c) { pthread_mutex_lock(&xmu); THIS_E->running = 1; pthread_mutex_unlock(&xmu); RET(S_OK); }
+-static void e_StopEngine(CPU *c) { pthread_mutex_lock(&xmu); THIS_E->running = 0; pthread_mutex_unlock(&xmu); }
++static void e_StartEngine(CPU *c) { pthread_mutex_lock(&xmu); THIS_E->running = 1; pthread_mutex_unlock(&xmu); rt_log("[xaudio2] StartEngine\n"); RET(S_OK); }
++static void e_StopEngine(CPU *c) { pthread_mutex_lock(&xmu); THIS_E->running = 0; pthread_mutex_unlock(&xmu); rt_log("[xaudio2] StopEngine\n"); }
+ static void e_CommitChanges(CPU *c) { RET(S_OK); }
+ // XAUDIO2_PERFORMANCE_DATA (2.7, packed: 2 x UINT64 + 11 x UINT32 = 60 bytes): only the voice counts and latency are meaningful
+ static void e_GetPerformanceData(CPU *c) {
