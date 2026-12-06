@@ -79,8 +79,9 @@ void rn_shader_create(CPU *c) {
     if (size <= 0) return;
     const uint8_t *data = PTR(rd64(blob));
     RnShader *s = calloc(1, sizeof *s);
-    s->spirv = malloc((size_t)size);
-    memcpy(s->spirv, data, (size_t)size);
+    // (no copy of the SPIR-V is kept: everything after this goes by the hash, and the precompiled Metal library has the
+    // code; a copy of every program's stages was ~120 MB that nothing read)
+    s->spirv = NULL;
     s->words = (uint32_t)(size / 4);
     s->hash = fnv64(data, (size_t)size);
     if (name) strlcpy(s->name, PTR(name), sizeof s->name);

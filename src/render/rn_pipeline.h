@@ -6,7 +6,7 @@
 // names its Metal function s_<hash> in doom.metallib
 typedef struct RnShader {
     uint64_t hash;          // FNV-1a 64 of the SPIR-V
-    uint32_t *spirv;        // a copy (the program's blob can be unloaded)
+    uint32_t *spirv;        // NULL: not kept (rn_shader_create)
     uint32_t words;
     char name[96];          // the program's name (the engine's, for logs)
 } RnShader;
