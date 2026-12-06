@@ -39,6 +39,7 @@ typedef void (^Done)(double, double, NSError *);
 
 // allocators and command buffers come back to their pools once their work has run
 static pthread_mutex_t pool_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t live_mu; static uint32_t nlive;
 static NSMutableArray *free_alloc, *free_cb;
 static id pool_take(NSMutableArray *__strong *list) {
     pthread_mutex_lock(&pool_mu);
@@ -47,18 +48,40 @@ static id pool_take(NSMutableArray *__strong *list) {
     pthread_mutex_unlock(&pool_mu);
     return o;
 }
+// A pool keeps at most RN_POOL_MAX (RT_RN_POOL_MAX): more are let go. A command buffer's storage and an allocator's
+// memory stay at their largest after a reset, and a level load records hundreds at once (~100 MB of Metal storage on iOS).
+static uint32_t pool_max(void) {
+    static uint32_t m; if (!m) { const char *e = getenv("RT_RN_POOL_MAX"); m = e && atoi(e) > 0 ? (uint32_t)atoi(e) :
+#if TARGET_OS_IPHONE
+        24;
+#else
+        1u << 30;
+#endif
+    }
+    return m;
+}
+static uint64_t pool_dropped;
 static void pool_give(NSMutableArray *__strong *list, id o) {
     pthread_mutex_lock(&pool_mu);
     if (!*list) *list = [NSMutableArray new];
-    [*list addObject:o];
+    if ((*list).count < pool_max()) [*list addObject:o]; else pool_dropped++;   // (released when o goes)
     pthread_mutex_unlock(&pool_mu);
+}
+void rn_pool_report(void) {   // (the periodic memory log)
+    pthread_mutex_lock(&pool_mu);
+    uint64_t bytes = 0; for (id<MTL4CommandAllocator> a in free_alloc) bytes += a.allocatedSize;
+    NSUInteger na = free_alloc.count, nc = free_cb.count; uint64_t dropped = pool_dropped;
+    pthread_mutex_unlock(&pool_mu);
+    pthread_mutex_lock(&live_mu); uint32_t n = nlive; pthread_mutex_unlock(&live_mu);
+    if (rn_m4) RN_LOG("command buffers: %u live, %lu allocators (%.1f MB) and %lu command buffers pooled, %llu let go\n",
+                      n, (unsigned long)na, bytes / 1048576.0, (unsigned long)nc, (unsigned long long)dropped);
 }
 
 // The command buffers that exist (recording, or committed and not finished), by creation order: a deferred release
 // waits for every one that existed when it was asked for (they don't retain what they use, and the engine records
 // some long before it submits them: a level load, a stalled frame).
 static pthread_mutex_t live_mu = PTHREAD_MUTEX_INITIALIZER;
-static uint64_t live[1024], live_next = 1; static uint32_t nlive;
+static uint64_t live[1024], live_next = 1;
 static uint64_t live_add(void) {
     pthread_mutex_lock(&live_mu);
     uint64_t s = live_next++; if (nlive < 1024) live[nlive++] = s;

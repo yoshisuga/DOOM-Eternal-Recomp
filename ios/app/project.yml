@@ -14,7 +14,7 @@ targets:
     sources:
       # the iOS side (UIKit window system, boot, display, GPU gate)
       - path: ../runtime
-        includes: [cocoa_ios.m, boot_ios.m, display_ios.c, gpu_gate.c, mem_sampler.c, cvar_ios.c]
+        includes: [cocoa_ios.m, boot_ios.m, display_ios.c, gpu_gate.c, mem_sampler.c, cvar_ios.c, memtag_ios.c]
       # the framework runtime, unmodified, except the patched copies built by ios/Makefile (ios/build). No vulkan.c (the
       # renderer is native Metal), no OpenGL, no HID mouse layer.
       - path: ../../framework/runtime

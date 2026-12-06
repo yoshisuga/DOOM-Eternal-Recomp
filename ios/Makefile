@@ -54,6 +54,13 @@ $(OUT)/code_0083_ios.c: gen/code_0083.c ios/Makefile
 $(OUT)/gen/code_0083.o: $(OUT)/code_0083_ios.c $(FW)/runtime/cpu.h $(FW)/runtime/tables.h
 	@mkdir -p $(dir $@)
 	$(CC) $(GEN_CFLAGS) -Igen -c $< -o $@
+# gen/code_0317.c with the game's core allocator renamed (F_141dbf0a0__ios): ios/runtime/memtag_ios.c wraps it
+$(OUT)/code_0317_ios.c: gen/code_0317.c ios/Makefile
+	@mkdir -p $(OUT)
+	sed -e 's/^void F_141dbf0a0(CPU \*c) {/void F_141dbf0a0__ios(CPU *c) {/' $< > $@
+$(OUT)/gen/code_0317.o: $(OUT)/code_0317_ios.c $(FW)/runtime/cpu.h $(FW)/runtime/tables.h
+	@mkdir -p $(dir $@)
+	$(CC) $(GEN_CFLAGS) -Igen -c $< -o $@
 
 PATCHED = $(OUT)/rt.c $(OUT)/steam.c $(OUT)/kernel32.c $(OUT)/files.c $(OUT)/xaudio2.c
 libs: $(OUT)/libgame.a $(OUT)/liboo2core.a $(OUT)/libbink2w64.a $(OUT)/libpartywin.a $(OUT)/librender.a $(PATCHED) ios/runtime/display_ios.c

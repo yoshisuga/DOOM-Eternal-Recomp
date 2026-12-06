@@ -120,7 +120,9 @@ void rn_mem_bind_bytes(RnMemory *m, int64_t bytes) {
                                                              (void *)m, (unsigned long long)(m->size >> 20), a / 1048576.0); }
     }
 }
+void rn_pool_report(void);
 void rn_mem_report(void) {
+    rn_pool_report();
     RN_LOG("memory: engine heaps %.0f MB%s (images placed in them %.0f MB, buffers %.0f MB, aliased %.0f MB), engine shared %.0f MB, "
            "textures of our own %.0f MB, buffers of our own %.0f MB\n", rn_mem_heap / 1048576.0, rn_mem_deferred() ? " deferred" : "",
            rn_mem_placed_img / 1048576.0, rn_mem_placed_buf / 1048576.0, rn_mem_alias / 1048576.0,

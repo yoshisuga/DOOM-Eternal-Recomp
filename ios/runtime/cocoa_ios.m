@@ -429,15 +429,28 @@ static void build_overlay(void) {
         rt_log("[cocoa] touch mode: %s\n", on ? "MENU (tap = click)" : "PLAY (touch controls)");
         update_controls_visibility();
     }] forControlEvents:UIControlEventTouchUpInside];
+    // OBJ: the mission objectives (DOOM Eternal's Left Alt), held while pressed; always shown, next to MENU
+    RTKeyButton *obj = [RTKeyButton buttonWithType:UIButtonTypeSystem];
+    obj.mac = 58; obj.ch = 0;   // kVK_Option (left)
+    [obj setTitle:@"OBJ" forState:UIControlStateNormal];
+    obj.titleLabel.font = [UIFont boldSystemFontOfSize:15];
+    [obj setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    obj.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45]; obj.layer.cornerRadius = 8;
+    obj.layer.borderWidth = 1; obj.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.35].CGColor;
+    obj.translatesAutoresizingMaskIntoConstraints = NO;
+    [obj.widthAnchor constraintEqualToConstant:52].active = YES; [obj.heightAnchor constraintEqualToConstant:36].active = YES;
+    [obj addTarget:obj action:@selector(pressed) forControlEvents:UIControlEventTouchDown];
+    [obj addTarget:obj action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     [g_root.view addSubview:g_overlay];
-    [row addSubview:st]; [row addSubview:hide]; [row addSubview:menu];
+    [row addSubview:st]; [row addSubview:hide]; [row addSubview:menu]; [row addSubview:obj];
     UILayoutGuide *g = g_root.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
         [row.topAnchor constraintEqualToAnchor:g.topAnchor constant:8], [row.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:8],
         [row.heightAnchor constraintEqualToConstant:36],
         [hide.leadingAnchor constraintEqualToAnchor:row.leadingAnchor], [hide.topAnchor constraintEqualToAnchor:row.topAnchor],
         [menu.leadingAnchor constraintEqualToAnchor:hide.trailingAnchor constant:6], [menu.topAnchor constraintEqualToAnchor:row.topAnchor],
-        [st.leadingAnchor constraintEqualToAnchor:menu.trailingAnchor constant:6], [st.topAnchor constraintEqualToAnchor:row.topAnchor],
+        [obj.leadingAnchor constraintEqualToAnchor:menu.trailingAnchor constant:6], [obj.topAnchor constraintEqualToAnchor:row.topAnchor],
+        [st.leadingAnchor constraintEqualToAnchor:obj.trailingAnchor constant:6], [st.topAnchor constraintEqualToAnchor:row.topAnchor],
         [row.trailingAnchor constraintEqualToAnchor:st.trailingAnchor],
     ]];
 }
@@ -722,6 +735,7 @@ static void build_controls(void) {
         {"SWITCH\nMODE", ACT_KEY, 15, 0, 52, 105, 335},   // R
         {"SENS\n1.0x", ACT_CUSTOM, 0, 0, 52, 45, 425},
         {"GYRO\noff", ACT_CUSTOM, 1, 0, 52, 45, 485},
+        {"DASH", ACT_KEY, 56, 0, 66, 130, 285},   // Left Shift
     };
     NSMutableArray *bs = [NSMutableArray array], *os = [NSMutableArray array];
     for (size_t i = 0; i < sizeof defs / sizeof *defs; i++) {
@@ -755,7 +769,8 @@ static void build_controls(void) {
     }
     v.buttons = bs; v.defaultOffsets = os; v.offsets = [os mutableCopy];
     { NSArray *saved = [NSUserDefaults.standardUserDefaults arrayForKey:@"ctlOffsets"];   // layout from edit mode
-      if (saved.count == os.count) for (NSUInteger i = 0; i < os.count; i++) {
+      // (a saved layout from before buttons were added positions the ones it knows; new buttons take their defaults)
+      if (saved.count && saved.count <= os.count) for (NSUInteger i = 0; i < saved.count; i++) {
           NSArray *xy = saved[i];
           if ([xy isKindOfClass:NSArray.class] && xy.count == 2) v.offsets[i] = [NSValue valueWithCGPoint:CGPointMake([xy[0] doubleValue], [xy[1] doubleValue])]; } }
     [v makePanel];
