@@ -501,7 +501,7 @@ static void build_overlay(void) {
 
 static double g_ctl_alpha = 1.0;   // opacity of all touch controls (edit mode slider)
 typedef enum { ACT_KEY, ACT_MOUSE, ACT_WHEEL, ACT_CUSTOM } ActKind;
-@interface RTActionButton : UIButton @property ActKind kind; @property int code, arg; @property(copy) void (^tap)(RTActionButton *); @property BOOL armed; @property double downAt; @end
+@interface RTActionButton : UIButton @property ActKind kind; @property int code, arg; @property(copy) void (^tap)(RTActionButton *); @property BOOL armed; @property double downAt; @property BOOL latched, skipRelease; @property double lastUpAt; @end
 @implementation RTActionButton
 - (void)fire:(int)down {
     uint64_t hwnd = atomic_load(&g_key_hwnd);
@@ -516,15 +516,29 @@ typedef enum { ACT_KEY, ACT_MOUSE, ACT_WHEEL, ACT_CUSTOM } ActKind;
 // ALT FIRE (right mouse button, the secondary fire) is held while the primary fire is pressed, which two thumbs can't do
 // alongside the stick and look. Press and hold it: the right button is down while you hold. Once it has been held for
 // 0.5 s the button lights up (armed); letting go then fires the primary button, then releases the right button. Let go
-// before 0.5 s and it only releases (a plain hold, e.g. zoom).
+// before 0.5 s and it only releases (a plain hold, e.g. zoom). Double-tap it to lock it down (below).
 - (BOOL)isSecondary { return self.kind == ACT_MOUSE && self.code == 2; }
 - (void)setArmed:(BOOL)on {
     _armed = on;
     self.backgroundColor = [UIColor colorWithWhite:1 alpha:on ? 0.55 : 0.22];
     self.layer.borderColor = (on ? UIColor.systemOrangeColor : [UIColor colorWithWhite:1 alpha:0.45]).CGColor;
 }
+// Double-tap ALT FIRE: it stays held (LOCK, green) until the next tap. For the mods that want the secondary held while
+// the primary fires (the shotgun's Full Auto, a scope): hold FIRE with the other thumb, dragging it to aim.
+- (void)setLatchedLook:(BOOL)on {
+    [self setTitle:on ? @"ALT\nLOCK" : @"ALT\nFIRE" forState:UIControlStateNormal];
+    self.backgroundColor = [UIColor colorWithWhite:1 alpha:on ? 0.5 : 0.22];
+    self.layer.borderColor = (on ? UIColor.systemGreenColor : [UIColor colorWithWhite:1 alpha:0.45]).CGColor;
+    self.alpha = on ? 1.0 : 0.75;
+}
 - (void)pressed {
     if (self.kind == ACT_CUSTOM) return;
+    if ([self isSecondary] && self.latched) {   // the tap that ends a lock: let the right button go
+        self.latched = NO; self.skipRelease = YES; self.lastUpAt = 0;
+        mouse_button(atomic_load(&g_key_hwnd), 2, 0);
+        [self setLatchedLook:NO];
+        return;
+    }
     [self fire:1];
     if ([self isSecondary]) {
         self.downAt = CACurrentMediaTime();
@@ -536,6 +550,16 @@ typedef enum { ACT_KEY, ACT_MOUSE, ACT_WHEEL, ACT_CUSTOM } ActKind;
 }
 - (void)released {
     if (self.kind == ACT_CUSTOM) { if (self.tap) self.tap(self); return; }
+    if ([self isSecondary] && self.skipRelease) { self.skipRelease = NO; return; }
+    if ([self isSecondary] && !self.armed) {   // a short tap: the second of two quick ones locks the button down
+        double now = CACurrentMediaTime();
+        if (self.lastUpAt && now - self.lastUpAt < 0.35) {
+            self.downAt = 0; self.lastUpAt = 0; self.latched = YES;
+            [self setLatchedLook:YES];
+            return;   // (the right button stays down)
+        }
+        self.lastUpAt = now;
+    }
     if ([self isSecondary]) {
         BOOL fireNow = self.armed;
         self.downAt = 0; self.armed = NO;

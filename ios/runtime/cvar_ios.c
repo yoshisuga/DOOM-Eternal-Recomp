@@ -18,6 +18,11 @@ static const char *const defaults[][2] = {
     { "r_worldGeometryManagerPoolSize", "512" },       // world geometry GPU buffer, 672 MB
     { "r_worldGeometryManagerPoolCapacity", "512" },
     { "vulkan_stagingBufferSizeMB", "64" },            // two upload buffers (CPU and GPU visible), 128 MB each
+    // the shadow atlas (a 32-bit depth texture) is made at startup from these defaults, 8192x4096 tiles of 2048 (129 MB);
+    // the shadow quality preset later lowers the cvars to these values, but the atlas made at startup stays
+    { "r_shadowAtlasWidth", "4096" },
+    { "r_shadowAtlasHeight", "2048" },
+    { "r_shadowAtlasTileSize", "1024" },
 };
 static const char *find(const char *name) {
     static char *env; static int init;
