@@ -748,18 +748,20 @@ static void build_controls(void) {
         {"ALT\nFIRE", ACT_MOUSE, 2, 0, 66, 60, 215},
         {"JUMP", ACT_KEY, 49, 0, 74, 205, 62},
         {"USE\nEQUIP", ACT_MOUSE, 4, 0, 66, 300, 62},
-        {"CROUCH", ACT_KEY, 8, 0, 58, 140, 215},   // C
-        {"USE", ACT_KEY, 14, 0, 58, 175, 150},
-        {"MELEE", ACT_KEY, 3, 0, 58, 245, 150},
-        {"CHAIN\nSAW", ACT_KEY, 5, 0, 58, 315, 150},
+        // DOOM Eternal's default keys (macOS key codes); the order is the saved layout's, so new buttons go last
+        {"CHAIN\nSAW", ACT_KEY, 8, 0, 58, 140, 215},      // C
+        {"MELEE\nUSE", ACT_KEY, 14, 0, 58, 175, 150},     // E: melee, glory kill, interact
+        {"FLAME\nBELCH", ACT_KEY, 15, 0, 58, 245, 150},   // R
+        {"SWAP\nEQUIP", ACT_KEY, 5, 0, 58, 315, 150},     // G
         {"SWAP\nWHEEL", ACT_KEY, 12, 0, 58, 385, 62},
         {"NEXT\nEQUIP", ACT_KEY, 122, 0, 58, 385, 150},
         {"WPN \u25B2", ACT_WHEEL, 0, 120, 52, 45, 305},
         {"WPN \u25BC", ACT_WHEEL, 0, -120, 52, 45, 365},
-        {"SWITCH\nMODE", ACT_KEY, 15, 0, 52, 105, 335},   // R
+        {"SWITCH\nMOD", ACT_KEY, 28, 0, 52, 105, 335},    // 8: the weapon mod
         {"SENS\n1.0x", ACT_CUSTOM, 0, 0, 52, 45, 425},
         {"GYRO\noff", ACT_CUSTOM, 1, 0, 52, 45, 485},
         {"DASH", ACT_KEY, 56, 0, 66, 130, 285},   // Left Shift
+        {"CRUCI\nBLE", ACT_KEY, 9, 0, 58, 455, 150},     // V
     };
     NSMutableArray *bs = [NSMutableArray array], *os = [NSMutableArray array];
     for (size_t i = 0; i < sizeof defs / sizeof *defs; i++) {
