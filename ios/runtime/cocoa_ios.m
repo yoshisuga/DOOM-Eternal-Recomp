@@ -757,7 +757,7 @@ static void build_controls(void) {
         {"NEXT\nEQUIP", ACT_KEY, 122, 0, 58, 385, 150},
         {"WPN \u25B2", ACT_WHEEL, 0, 120, 52, 45, 305},
         {"WPN \u25BC", ACT_WHEEL, 0, -120, 52, 45, 365},
-        {"SWITCH\nMOD", ACT_KEY, 28, 0, 52, 105, 335},    // 8: the weapon mod
+        {"SWITCH\nMOD", ACT_KEY, 3, 0, 52, 105, 335},     // F: switch weapon mod
         {"SENS\n1.0x", ACT_CUSTOM, 0, 0, 52, 45, 425},
         {"GYRO\noff", ACT_CUSTOM, 1, 0, 52, 45, 485},
         {"DASH", ACT_KEY, 56, 0, 66, 130, 285},   // Left Shift
