@@ -747,7 +747,7 @@ static void build_controls(void) {
         {"FIRE", ACT_MOUSE, 1, 0, 104, 95, 95},
         {"ALT\nFIRE", ACT_MOUSE, 2, 0, 66, 60, 215},
         {"JUMP", ACT_KEY, 49, 0, 74, 205, 62},
-        {"USE\nEQUIP", ACT_MOUSE, 4, 0, 66, 300, 62},
+        {"USE\nEQUIP", ACT_KEY, 59, 0, 66, 300, 62},      // Left Control: throw the shoulder equipment
         // DOOM Eternal's default keys (macOS key codes); the order is the saved layout's, so new buttons go last
         {"CHAIN\nSAW", ACT_KEY, 8, 0, 58, 140, 215},      // C
         {"MELEE\nUSE", ACT_KEY, 14, 0, 58, 175, 150},     // E: melee, glory kill, interact
