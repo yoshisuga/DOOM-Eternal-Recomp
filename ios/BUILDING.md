@@ -63,6 +63,9 @@ Open `ios/app/project.yml` in a text editor and change three values to your own:
 - `DEVELOPMENT_TEAM`: your Apple Team ID (Xcode > Settings > Accounts > select your team; it is 10 characters).
 - `bundleIdPrefix` and `PRODUCT_BUNDLE_IDENTIFIER`: something unique, such as `com.yourname` and `com.yourname.doometernal`.
 
+Optional: for a home-screen icon, put a 1024x1024 `icon.png` and its `Contents.json` in `ios/app/Assets.xcassets/AppIcon.appiconset/`
+(not in the repository, as it is game artwork; without it the app gets a blank icon).
+
 Then generate the Xcode project and open it:
 ```bash
 cd ios/app

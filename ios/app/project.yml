@@ -21,6 +21,9 @@ targets:
         includes: [teb.c, handles.c, window.c, bcrypt.c, input.c, pdh.c, system.c, dinput.c, sockets.c, wasapi.c, fiber.c,
                    user32.c, native.c, spvfix.c, setjmp.c, xreverb.c, ucrt.c, ucrt_stdio.c, vcruntime.c, msvcp.c, cxxeh.c,
                    schannel.c, iocp.c, rawinput.c, apiset.c, crypt32.c, winhttp.m, gamepad.m, gpucapture.m]
+      # app icon: game artwork, not committed (copyrighted); put your own AppIcon.appiconset in ios/app/Assets.xcassets
+      - path: Assets.xcassets
+        optional: true
       - path: Settings.bundle   # Settings app > DOOM Eternal
       # the game's shaders converted to Metal for iOS (ios/README.md: RT_SHADER_TARGET=ios make shaders): next to the executable
       - path: ../build/shaders/doom.metallib
@@ -38,6 +41,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yoshisuga.doometernal
         PRODUCT_NAME: DOOMEternal
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_DEBUG_DYLIB: NO
         ENABLE_PREVIEWS: NO
